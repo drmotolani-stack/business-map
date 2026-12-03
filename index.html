@@ -96,31 +96,46 @@ const CAP='Afghanistan|Kabul|AS;Albania|Tirana|EU;Algeria|Algiers|AF;Angola|Luan
 const BOX={AF:[-20,-36,52,38],EU:[-25,34,45,72],AS:[25,-10,150,55],NA:[-170,7,-50,72],SA:[-82,-56,-34,13],OC:[110,-48,180,-2],ALL:[-170,-58,180,78]};
 const CN={All:'ALL',Africa:'AF',Europe:'EU',Asia:'AS','N. America':'NA','S. America':'SA',Oceania:'OC'};
 const gc=$('#gc'),g2=gc.getContext('2d'),p2=d3.geoNaturalEarth1(),pa2=d3.geoPath(p2,g2),pool=land.features.filter(x=>CM[x.properties.name]);
-let G={mode:'Easy',cont:'All',q:null,ans:false,ok:0,n:0,wait:[],sel:null,GW:0,GH:0};
+let G={mode:'Study',cont:'All',q:null,ans:false,ok:0,n:0,wait:[],sel:null,GW:0,GH:0};
 const sh=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),inP=x=>G.cont=='All'||CM[x.properties.name].k==CN[G.cont];
 function ctr(f){const g=f.geometry;if(g.type=='Polygon')return d3.geoCentroid(f);let b,m=-1;g.coordinates.forEach(k=>{const a=d3.geoArea({type:'Polygon',coordinates:k});if(a>m){m=a;b=k}});return d3.geoCentroid({type:'Polygon',coordinates:b})}
 function setView(k){const[x0,y0,x1,y1]=BOX[k];p2.rotate([0,0]).fitExtent([[8,8],[G.GW-8,G.GH-8]],{type:'MultiPoint',coordinates:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]})}
-function gsize(){G.GW=gc.parentElement.clientWidth-16;G.GH=Math.round(G.GW*.62);const r=devicePixelRatio||1;gc.width=G.GW*r;gc.height=G.GH*r;gc.style.height=G.GH+'px';g2.setTransform(r,0,0,r,0,0);if(G.mode=='Explore'){setView(CN[G.cont]);qRender()}else if(G.q)setView(G.q.k.k);else nextQ()}
+function gsize(){G.GW=gc.parentElement.clientWidth-16;G.GH=Math.round(G.GW*.62);const r=devicePixelRatio||1;gc.width=G.GW*r;gc.height=G.GH*r;gc.style.height=G.GH+'px';g2.setTransform(r,0,0,r,0,0);modeInit()}
+const R={on:false,end:false,t0:0,s:0,x:0,miss:[],f:null,fl:null,lock:false,best:{}};
+function modeInit(){const m=G.mode;if(m=='Study'){setView(CN[G.cont]);qRender()}else if(m=='Rush'||m=='Find'){if(R.on&&R.f)setView(CM[R.f.properties.name].k);else if(!R.end){setView(CN[G.cont]);rushIntro()}}else if(G.q)setView(G.q.k.k);else nextQ()}
+function rushIntro(){$('#gq').innerHTML=`<h2 style="margin:0 0 6px">${G.mode=='Rush'?'Rush: name the highlighted country':'Find: tap the named country'}</h2><div class="note" style="margin-bottom:8px">60 seconds, 3 strikes. ${G.mode=='Rush'?'A country lights up; tap its name in the list below the map.':'A name appears; tap that country on the map.'}</div><button class="chip on" id="go">Start</button>`;$('#go').onclick=rushStart}
+function rushStart(){R.on=true;R.end=false;R.lock=false;R.t0=performance.now();R.s=0;R.x=0;R.miss=[];R.f=null;R.fl=null;rushNext()}
+function rushNext(){const a=pool.filter(x=>inP(x)&&x!==R.f);R.f=a[Math.floor(Math.random()*a.length)];setView(CM[R.f.properties.name].k);rushRender()}
+function rushRender(){const f=R.f,k=CM[f.properties.name],q=$('#gq');q.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:8px"><b id="tm"></b><span id="rs"></span></div>`+(G.mode=='Find'?`<h2 style="margin:0">Tap: ${f.properties.name}</h2>`:'<div id="pl" class="row"></div>');
+if(G.mode=='Rush')pool.filter(x=>CM[x.properties.name].k==k.k).map(x=>x.properties.name).sort().forEach(n=>{const b=document.createElement('button');b.className='chip';b.textContent=n;b.onclick=()=>rushAns(n==f.properties.name);$('#pl').appendChild(b)})}
+function rushAns(ok){if(R.lock||R.end||!R.on)return;R.lock=true;R.fl={f:R.f,ok};if(ok)R.s++;else{R.x++;R.miss.push(R.f.properties.name)}setTimeout(()=>{R.fl=null;R.lock=false;if(!R.on)return;if(R.x>=3)rushEnd();else rushNext()},ok?350:1000)}
+function rushEnd(){R.on=false;R.end=true;R.fl=null;R.best[G.mode]=Math.max(R.best[G.mode]||0,R.s);$('#gq').innerHTML=`<h2 style="margin:0 0 6px">Finished</h2>Score <b>${R.s}</b> · best this session ${R.best[G.mode]}<p class="note">Missed: ${R.miss.join(', ')||'none'}</p><button class="chip on" id="again">Play again</button>`;$('#again').onclick=rushStart}
 function nextQ(){G.ans=false;const due=G.wait.find(w=>w.n<=0&&inP(w.f));let f;if(due){f=due.f;G.wait=G.wait.filter(w=>w!==due)}else{const a=pool.filter(x=>inP(x)&&!(G.q&&x===G.q.f));f=a[Math.floor(Math.random()*a.length)]}
 G.wait.forEach(w=>w.n--);const k=CM[f.properties.name],same=pool.filter(x=>x!==f&&CM[x.properties.name].k==k.k&&CM[x.properties.name].c!=k.c);
 G.q={f,k,opts:sh([k.c,...sh(same).slice(0,2).map(x=>CM[x.properties.name].c)])};setView(k.k);qRender()}
-function qRender(){const q=$('#gq');if(G.mode=='Explore'){q.innerHTML=G.sel?`<h2 style="margin:0 0 4px">${G.sel.n}</h2>Capital: <b>${G.sel.c}</b>`:'<span class="note">Click any country on the map to see its name and capital.</span>';return}
+function qRender(){const q=$('#gq');if(G.mode=='Study'){q.innerHTML=G.sel?`<h2 style="margin:0 0 4px">${G.sel.n}</h2>Capital: <b>${G.sel.c}</b>`:'<span class="note">Click any country on the map to see its name and capital.</span>';return}
 q.innerHTML=`<div class="note" style="margin-bottom:8px">Which city is the capital of the highlighted country?${G.mode=='Hard'?' The name is hidden.':''} · ${G.ok}/${G.n} right</div><div id="op"></div><div id="fb" style="margin-top:8px"></div>`;
 G.q.opts.forEach((o,i)=>{const b=document.createElement('button');b.className='chip';b.style.cssText='display:block;width:100%;text-align:left;margin-bottom:6px;padding:10px 12px';b.textContent='ABC'[i]+'. '+o;b.onclick=()=>ans(b,o);$('#op').appendChild(b)})}
 function ans(b,o){if(G.ans)return;G.ans=true;G.n++;const x=G.q,ok=o==x.k.c;if(ok)G.ok++;else G.wait.push({f:x.f,n:4});
 [...$('#op').children].forEach(e=>{if(e.textContent.slice(3)==x.k.c){e.style.borderColor='var(--raise)';e.style.borderWidth='2px'}});if(!ok){b.style.borderColor='var(--ma)';b.style.borderWidth='2px'}
 $('#fb').innerHTML=`<b>${ok?'Correct.':'Not quite.'}</b> ${x.f.properties.name}: ${x.k.c}. <button class="chip on" id="nx">Next</button>`;$('#nx').onclick=nextQ}
 function pin(x,y,col,T){const ph=(T%1600)/1600,rr=5+ph*16;g2.beginPath();g2.ellipse(x,y,rr,rr*.45,0,0,7);g2.strokeStyle=col;g2.globalAlpha=1-ph;g2.lineWidth=2;g2.stroke();g2.globalAlpha=1;g2.beginPath();g2.moveTo(x,y);g2.lineTo(x,y-26);g2.lineWidth=2.5;g2.stroke();g2.beginPath();g2.arc(x,y-26,7,0,7);g2.fillStyle=col;g2.fill();g2.lineWidth=2;g2.strokeStyle='#fff';g2.stroke()}
-function drawGame(){const T=performance.now(),ex=G.mode=='Explore',tf=ex?G.sel&&G.sel.f:G.q&&G.q.f;g2.clearRect(0,0,G.GW,G.GH);g2.fillStyle=c('--sea');g2.fillRect(0,0,G.GW,G.GH);
-g2.beginPath();pa2(land);g2.fillStyle=c('--land');g2.fill();g2.strokeStyle=c('--land-s');g2.lineWidth=.6;g2.stroke();if(!tf)return;
-g2.beginPath();pa2(tf);g2.fillStyle=c('--acc');g2.fill();g2.strokeStyle=c('--ink');g2.lineWidth=1.2;g2.stroke();tf.cc=tf.cc||ctr(tf);const p=p2(tf.cc),easy=!ex&&G.mode=='Easy';
-if(p&&(ex||easy||G.ans)){const y=p[1]+(easy?-40:-8);g2.font='700 14px system-ui,sans-serif';g2.textAlign='center';g2.lineWidth=4;g2.strokeStyle=c('--bg');g2.strokeText(tf.properties.name,p[0],y);g2.fillStyle=c('--ink');g2.fillText(tf.properties.name,p[0],y)}
-if(p&&easy)pin(p[0],p[1],c('--ma'),T)}
-d3.timer(()=>{if(G.GW&&!$('#v2').classList.contains('hide'))drawGame()});
-gc.addEventListener('click',e=>{if(G.mode!='Explore')return;const b=gc.getBoundingClientRect(),ll=p2.invert([e.clientX-b.left,e.clientY-b.top]);if(!ll)return;const f=pool.find(x=>d3.geoContains(x,ll));G.sel=f?{n:f.properties.name,c:CM[f.properties.name].c,f}:null;qRender()});
+function labels(){const v=CN[G.cont],[x0,y0,x1,y1]=BOX[v],th=v=='ALL'?.03:v=='EU'?.00005:.0002;g2.font=(v=='ALL'?'600 9px':'600 10px')+' system-ui,sans-serif';g2.textAlign='center';g2.lineWidth=3;
+pool.forEach(f=>{f.cc=f.cc||ctr(f);f.ar=f.ar||d3.geoArea(f);const[x,y]=f.cc;if(f.ar<th||x<x0||x>x1||y<y0||y>y1)return;const p=p2(f.cc);g2.strokeStyle=c('--bg');g2.strokeText(f.properties.name,p[0],p[1]+3);g2.fillStyle=c('--ink');g2.fillText(f.properties.name,p[0],p[1]+3)})}
+function drawGame(){const T=performance.now(),m=G.mode;g2.clearRect(0,0,G.GW,G.GH);g2.fillStyle=c('--sea');g2.fillRect(0,0,G.GW,G.GH);
+g2.beginPath();pa2(land);g2.fillStyle=c('--land');g2.fill();g2.strokeStyle=c('--land-s');g2.lineWidth=.6;g2.stroke();if(m=='Study')labels();
+let tf=null,col=c('--acc'),lab=false,pn=false;const F=R.fl;
+if(m=='Study'){tf=G.sel&&G.sel.f;lab=true}else if(m=='Easy'||m=='Hard'){tf=G.q&&G.q.f;lab=m=='Easy'||G.ans;pn=m=='Easy'}else{tf=m=='Rush'?((R.on||F)?R.f:null):F&&F.f;if(F){col=c(F.ok?'--raise':'--ma');lab=true}}
+if(!tf)return;g2.beginPath();pa2(tf);g2.fillStyle=col;g2.fill();g2.strokeStyle=c('--ink');g2.lineWidth=1.2;g2.stroke();tf.cc=tf.cc||ctr(tf);const p=p2(tf.cc);
+if(p&&lab){const y=p[1]+(pn?-40:-8);g2.font='700 14px system-ui,sans-serif';g2.textAlign='center';g2.lineWidth=4;g2.strokeStyle=c('--bg');g2.strokeText(tf.properties.name,p[0],y);g2.fillStyle=c('--ink');g2.fillText(tf.properties.name,p[0],y)}
+if(p&&pn)pin(p[0],p[1],c('--ma'),T)}
+d3.timer(()=>{if(!G.GW||$('#v2').classList.contains('hide'))return;drawGame();if(R.on&&!R.end){const l=Math.max(0,60-(performance.now()-R.t0)/1000),e=$('#tm'),s=$('#rs');if(e)e.textContent=Math.ceil(l)+'s';if(s)s.textContent='Score '+R.s+' · '+'✕'.repeat(R.x)+'○'.repeat(3-R.x);if(l<=0&&!R.lock)rushEnd()}});
+gc.addEventListener('click',e=>{const b=gc.getBoundingClientRect(),ll=p2.invert([e.clientX-b.left,e.clientY-b.top]);if(!ll)return;
+if(G.mode=='Study'){const f=pool.find(x=>d3.geoContains(x,ll));G.sel=f?{n:f.properties.name,c:CM[f.properties.name].c,f}:null;qRender()}else if(G.mode=='Find'&&R.on&&!R.lock)rushAns(d3.geoContains(R.f,ll))});
 function mk(id,opts,cb){const el=$(id);opts.forEach((o,i)=>{const b=document.createElement('button');b.className='chip'+(i?'':' on');b.textContent=o;b.onclick=()=>{[...el.querySelectorAll('.chip')].forEach(x=>x.classList.toggle('on',x===b));cb(o)};el.appendChild(b)})}
-mk('#gM',['Easy','Hard','Explore'],o=>{G.mode=o;G.sel=null;o=='Explore'?(setView(CN[G.cont]),qRender()):nextQ()});
-mk('#gC',Object.keys(CN),o=>{G.cont=o;G.sel=null;if(G.mode=='Explore'){setView(CN[o]);qRender()}else nextQ()});
+const MM={'Study':'Study','Rush':'Rush','Find':'Find','Capitals easy':'Easy','Capitals hard':'Hard'};
+mk('#gM',Object.keys(MM),o=>{G.mode=MM[o];G.sel=null;G.q=null;R.on=false;R.end=false;modeInit()});
+mk('#gC',Object.keys(CN),o=>{G.cont=o;G.sel=null;G.q=null;R.on=false;R.end=false;modeInit()});
 function tab(a){$('#v1').classList.toggle('hide',a!=1);$('#v2').classList.toggle('hide',a!=2);$('#t1').classList.toggle('on',a==1);$('#t2').classList.toggle('on',a==2);a==1?size():gsize()}
 $('#t1').onclick=()=>tab(1);$('#t2').onclick=()=>tab(2);
 chips('#fV','view',['Globe','Flat'],setMode);$('#fV .chip').classList.add('on');addEventListener('resize',size);size();render();
